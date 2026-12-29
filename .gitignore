@@ -150,8 +150,20 @@ vite.config.ts.timestamp-*
 .turbo
 
 # ── OASIS : données de production ──
-# db.json vit sur le disque persistant (Render) ou en local ; il contient
-# les commandes et les emails des clients et ne doit JAMAIS être versionné.
+# Les données vivent désormais dans PostgreSQL, jamais dans le dépôt.
 # Le catalogue de départ, lui, est suivi : data/db-initial.json
+#
+# db.json : ancienne base JSON, conservée le temps de la reprise. Elle
+# contient les commandes et les emails des clients et ne doit JAMAIS être
+# versionnée.
 data/db.json
+
+# Fichiers téléversés : couvertures, documents, manuscrits, portraits.
+# À sauvegarder avec la base (voir deploiement/sauvegarde.sh), jamais ici.
 data/fichiers/
+
+# Prisma : le client généré est reconstruit par « prisma generate ».
+# Les migrations, elles, SONT versionnées — c'est l'historique du schéma.
+node_modules/.prisma/
+prisma/*.db
+prisma/*.db-journal

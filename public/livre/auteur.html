@@ -89,8 +89,13 @@
     };
 
     (async () => {
-      const r = await fetch(API + '/auteurs/' + encodeURIComponent(nomAuteur));
       const zone = document.getElementById('contenu');
+      // Page ouverte sans ?nom= : sans ce garde-fou, l'adresse « /auteurs/ »
+      // renvoyait l'annuaire complet et la page plantait en cherchant un nom
+      // dans une liste.
+      const r = nomAuteur
+        ? await fetch(API + '/auteurs/' + encodeURIComponent(nomAuteur))
+        : { ok: false };
       if (!r.ok) {
         zone.innerHTML = `<div style="text-align:center;padding:70px 0">
           <h1 style="color:var(--marine)">Auteur introuvable</h1>

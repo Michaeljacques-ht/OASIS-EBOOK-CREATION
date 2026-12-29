@@ -1,0 +1,60 @@
+# Unité systemd — OASIS EBook Création
+# ------------------------------------
+# À copier dans /etc/systemd/system/oasis-ebook.service sur le VPS OVH.
+#
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now oasis-ebook
+#   sudo systemctl status oasis-ebook
+#   sudo journalctl -u oasis-ebook -f        # les journaux en direct
+#
+# systemd relance le service tout seul s'il tombe et le redémarre au
+# redémarrage de la machine : pas besoin de PM2. Si vos autres plateformes
+# de l'écosystème tournent déjà sous PM2, gardez PM2 pour l'uniformité —
+# les deux font le travail.
+
+[Unit]
+Description=OASIS EBook Création — librairie et maison d'édition
+Documentation=https://github.com/Michaeljacques-ht/OASIS-EBOOK-CREATION
+After=network-online.target postgresql.service
+Wants=network-online.target
+Requires=postgresql.service
+
+[Service]
+Type=simple
+User=oasis
+Group=oasis
+WorkingDirectory=/var/www/oasis-ebook
+
+# Les secrets vivent ici, hors du dépôt Git, lisibles par le seul
+# utilisateur du service :
+#   sudo chown oasis:oasis /etc/oasis-ebook.env && sudo chmod 600 /etc/oasis-ebook.env
+EnvironmentFile=/etc/oasis-ebook.env
+
+ExecStart=/usr/bin/node server.js
+Restart=always
+RestartSec=5
+
+# Arrêt propre : le serveur laisse les requêtes en cours se terminer.
+KillSignal=SIGTERM
+TimeoutStopSec=20
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=oasis-ebook
+
+# ── Cloisonnement ──
+# Le service ne peut écrire que dans son dossier de fichiers téléversés.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/oasis-ebook
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target
