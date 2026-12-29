@@ -36,7 +36,10 @@ async function inserer(table, nom, action) {
     compter(nom, 'ajoutes');
   } catch (e) {
     if (e.code === 'P2002') return compter(nom, 'ignores'); // déjà présent
-    bilan.erreurs.push(`${nom} : ${e.message.split('\n')[0]}`);
+    // Première ligne non vide du message : les erreurs Prisma commencent par
+    // des sauts de ligne, et « split('\n')[0] » donnait une erreur vide.
+    const detail = e.message.split('\n').map((l) => l.trim()).find(Boolean) || e.code;
+    bilan.erreurs.push(`${nom} : ${detail}`);
   }
 }
 
@@ -51,6 +54,20 @@ async function migrer(fichier) {
     console.error(`✗ Fichier introuvable : ${fichier}`);
     process.exit(1);
   }
+
+  // Vérifier la base AVANT de commencer : sans ce contrôle, une base
+  // injoignable produisait une erreur par enregistrement — des dizaines de
+  // lignes illisibles au lieu d'une cause claire.
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+  } catch (e) {
+    console.error('\n✗ Base PostgreSQL injoignable.');
+    console.error('  Vérifiez que le service tourne et que DATABASE_URL est');
+    console.error('  correcte dans .env (ou /etc/oasis-ebook.env sur le VPS).');
+    console.error(`  Détail : ${e.message.split('\n').find((l) => l.trim()) || e.code}\n`);
+    process.exit(1);
+  }
+
   const db = JSON.parse(fs.readFileSync(fichier, 'utf8'));
   console.log(`Lecture de ${path.relative(RACINE, fichier)}\n`);
 
