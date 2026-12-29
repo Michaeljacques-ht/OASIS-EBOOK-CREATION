@@ -1,15 +1,33 @@
 {
-  "name": "oasis-plateforme",
-  "version": "1.0.0",
-  "description": "OASIS Librairie EBook (boutique) + OASIS EBook Édition (maison d'édition) — Node.js pur, zéro dépendance",
+  "name": "oasis-ebook-creation",
+  "version": "2.0.0",
+  "description": "OASIS Librairie EBook (boutique) + OASIS EBook Édition (maison d'édition) — Node.js + PostgreSQL",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "migration:creer": "prisma migrate dev",
+    "migration:appliquer": "prisma migrate deploy",
+    "base:generer": "prisma generate",
+    "base:console": "prisma studio",
+    "base:reprendre": "node scripts/migrer-json-vers-postgres.js",
+    "base:semer": "node scripts/semer.js",
+    "test": "node --test tests/*.test.js"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=20"
   },
   "author": "EDUCA Technologie",
   "private": true,
-  "license": "UNLICENSED"
+  "license": "UNLICENSED",
+  "prisma": {
+    "schema": "prisma/schema.prisma"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.3.1",
+    "prisma": "^6.3.1"
+  },
+  "devDependencies": {
+    "playwright": "^1.49.1"
+  }
 }

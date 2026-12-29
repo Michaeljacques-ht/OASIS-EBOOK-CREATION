@@ -1,0 +1,293 @@
+// OASIS EBook Création — schéma PostgreSQL
+// ----------------------------------------
+// Traduction fidèle des 11 collections de l'ancienne base JSON (data/db.json).
+// Les identifiants métier existants sont conservés tels quels comme clés
+// primaires (« algebre-9af », « CMD-A1B2C3D4 », l'email d'un compte, le nom
+// d'un auteur) : les pages publiées, les liens partagés et les références de
+// commande déjà communiquées aux clients continuent donc de fonctionner.
+//
+// Pas de school_id ni d'academic_year_id ici : contrairement aux plateformes
+// de gestion scolaire de l'écosystème, une librairie n'a pas de cloisonnement
+// par établissement ni par année académique. Rien n'est inventé.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// Catalogue. Un livre publié une fois est visible sur les deux plateformes :
+/// enVente le montre dans la librairie, editionEduca dans la maison d'édition.
+model Livre {
+  id                  String   @id
+  titre               String
+  auteur              String
+  prix                Int // gourdes entières — la plateforme ne connaît que le HTG
+  categorie           String
+  niveau              String
+  matiere             String
+  note                Float    @default(0)
+  avis                Int      @default(0)
+  ventes              Int      @default(0)
+  pages               Int      @default(200)
+  taille              String
+  langue              String   @default("Français")
+  format              String   @default("PDF")
+  isbn                String
+  couleur             String   @default("#0B1B3A")
+  couleur2            String   @default("#F5B32E")
+  nouveaute           Boolean  @default(true)
+  enVente             Boolean  @default(true) @map("en_vente")
+  editionEduca        Boolean  @default(true) @map("edition_educa")
+  description         String   @default("")
+  motsCles            String[] @map("mots_cles")
+  extrait             String   @default("")
+  couvertureFichier   String?  @map("couverture_fichier")
+  couvertureUrl       String?  @map("couverture_url")
+  documentFichier     String?  @map("document_fichier")
+  documentDisponible  Boolean  @default(false) @map("document_disponible")
+  creeLe              DateTime @default(now()) @map("cree_le")
+  majLe               DateTime @updatedAt @map("maj_le")
+
+  lignes   LigneCommande[]
+  favoris  Favori[]
+
+  // Les filtres du catalogue tapent sur ces colonnes à chaque chargement de page.
+  @@index([enVente, categorie, niveau, matiere])
+  @@index([editionEduca])
+  @@index([auteur])
+  @@map("livre")
+}
+
+/// Les catégories sont une simple liste ordonnée dans l'ancienne base ;
+/// l'ordre d'affichage des onglets du catalogue en dépend.
+model Categorie {
+  nom   String @id
+  ordre Int    @default(0)
+
+  @@map("categorie")
+}
+
+/// Code promo : le taux est stocké en fraction (0.15 = 15 %), comme avant.
+model CodePromo {
+  code   String   @id
+  taux   Float
+  creeLe DateTime @default(now()) @map("cree_le")
+
+  @@map("code_promo")
+}
+
+/// Compte client. Le mot de passe est une empreinte scrypt « sel:empreinte »,
+/// jamais un mot de passe en clair.
+model Compte {
+  email       String   @id
+  nom         String
+  motDePasse  String   @map("mot_de_passe")
+  telephone   String   @default("")
+  ville       String   @default("")
+  inscrit     DateTime @default(now())
+  /// Nom d'auteur au catalogue auquel l'éditeur a relié ce compte, s'il y en a.
+  auteurLie   String?  @map("auteur_lie")
+
+  auteur    AuteurProfil? @relation(fields: [auteurLie], references: [nom], onDelete: SetNull)
+  sessions  Session[]
+  favoris   Favori[]
+
+  @@index([auteurLie])
+  @@map("compte")
+}
+
+/// Session client : le jeton vit en base, donc il survit à un redémarrage
+/// du serveur (contrairement aux sessions admin, qui restent en mémoire).
+model Session {
+  jeton  String   @id
+  email  String
+  cree   DateTime @default(now())
+  expire DateTime
+
+  compte Compte @relation(fields: [email], references: [email], onDelete: Cascade)
+
+  @@index([email])
+  @@index([expire]) // la purge des sessions expirées passe par là
+  @@map("session")
+}
+
+/// Favoris : l'ancien tableau d'identifiants dans le compte devient une vraie
+/// table de liaison, ce qui évite les favoris pointant vers un livre supprimé.
+model Favori {
+  email   String
+  livreId String   @map("livre_id")
+  ajoute  DateTime @default(now())
+
+  compte Compte @relation(fields: [email], references: [email], onDelete: Cascade)
+  livre  Livre  @relation(fields: [livreId], references: [id], onDelete: Cascade)
+
+  @@id([email, livreId])
+  @@index([livreId])
+  @@map("favori")
+}
+
+/// Commande. Le total, le sous-total et la remise sont en gourdes entières.
+model Commande {
+  id                String    @id
+  date              DateTime  @default(now())
+  email             String
+  nom               String    @default("")
+  sousTotal         Int       @map("sous_total")
+  remise            Int       @default(0)
+  total             Int
+  paiement          String    @default("MonCash")
+  paye              Boolean   @default(false)
+  statut            String
+  modePaiement      String?   @map("mode_paiement")
+  methodePasserelle String?   @map("methode_passerelle")
+  transactionId     String?   @map("transaction_id")
+  dateTransaction   String?   @map("date_transaction")
+
+  articles LigneCommande[]
+  suivi    EtapeSuivi[]
+
+  // « mes commandes » et le suivi public interrogent par email, et l'admin
+  // liste les dernières commandes par date.
+  @@index([email, paye])
+  @@index([date])
+  @@map("commande")
+}
+
+/// Ligne de commande : le titre et le prix sont recopiés au moment de l'achat,
+/// pour qu'une facture ancienne ne change pas si le catalogue évolue.
+model LigneCommande {
+  id         Int    @id @default(autoincrement())
+  commandeId String @map("commande_id")
+  livreId    String @map("livre_id")
+  titre      String
+  prix       Int
+  quantite   Int    @default(1)
+
+  commande Commande @relation(fields: [commandeId], references: [id], onDelete: Cascade)
+  livre    Livre    @relation(fields: [livreId], references: [id], onDelete: Restrict)
+
+  @@index([commandeId])
+  @@index([livreId])
+  @@map("ligne_commande")
+}
+
+/// Étapes de suivi d'une commande, dans l'ordre d'affichage.
+/// Une date nulle = étape pas encore franchie.
+model EtapeSuivi {
+  id         Int       @id @default(autoincrement())
+  commandeId String    @map("commande_id")
+  ordre      Int
+  libelle    String
+  date       DateTime?
+
+  commande Commande @relation(fields: [commandeId], references: [id], onDelete: Cascade)
+
+  @@unique([commandeId, ordre])
+  @@map("etape_suivi")
+}
+
+/// Fiche publique d'un auteur, remplie par l'auteur lui-même une fois que
+/// l'éditeur a relié son compte client à son nom au catalogue.
+model AuteurProfil {
+  nom                String   @id
+  titreProfessionnel String   @default("") @map("titre_professionnel")
+  biographie         String   @default("")
+  ville              String   @default("")
+  formation          String   @default("")
+  siteWeb            String   @default("") @map("site_web")
+  facebook           String   @default("")
+  linkedin           String   @default("")
+  emailPublic        String   @default("") @map("email_public")
+  disponiblePour     String[] @map("disponible_pour")
+  photoFichier       String?  @map("photo_fichier")
+  photoUrl           String?  @map("photo_url")
+  majLe              DateTime @updatedAt @map("maj_le")
+
+  comptes Compte[]
+
+  @@map("auteur_profil")
+}
+
+/// Manuscrit soumis par un auteur. Les champs d'évaluation, qui étaient
+/// imbriqués dans deux sous-objets JSON, deviennent de vraies colonnes :
+/// le comité éditorial peut ainsi filtrer et trier dessus.
+model Manuscrit {
+  id      String   @id
+  date    DateTime @default(now())
+  nom     String
+  email   String
+  titre   String
+  genre   String   @default("")
+  resume  String   @default("")
+  statut  String   @default("reçu")
+
+  // Profil de l'auteur
+  telephone               String @default("")
+  villePays               String @default("") @map("ville_pays")
+  profession              String @default("")
+  biographie              String @default("")
+  publicationsAnterieures String @default("Aucune") @map("publications_anterieures")
+  detailsPublications     String @default("") @map("details_publications")
+  siteOuReseaux           String @default("") @map("site_ou_reseaux")
+
+  // Détails du projet
+  publicCible    String @default("") @map("public_cible")
+  nbPages        String @default("") @map("nb_pages")
+  etatManuscrit  String @default("Terminé") @map("etat_manuscrit")
+  motivation     String @default("")
+
+  fichierDocument     String? @map("fichier_document")
+  documentNomOriginal String? @map("document_nom_original")
+  fichierCouverture   String? @map("fichier_couverture")
+
+  @@index([statut, date])
+  @@map("manuscrit")
+}
+
+/// Message reçu par le formulaire de contact.
+model Message {
+  id        String   @id
+  date      DateTime @default(now())
+  nom       String
+  email     String
+  telephone String   @default("")
+  sujet     String   @default("Autre")
+  message   String
+  statut    String   @default("nouveau")
+
+  @@index([statut, date])
+  @@map("message")
+}
+
+/// Inscriptions à l'infolettre.
+model Newsletter {
+  email  String   @id
+  inscrit DateTime @default(now())
+
+  @@map("newsletter")
+}
+
+/// Journal local des retraits marchands effectués via PLOP PLOP.
+/// On y conserve aussi les échecs, avec l'étape où ils se sont produits.
+model Retrait {
+  reference    String   @id
+  montant      Float
+  methode      String
+  destinataire String
+  date         DateTime @default(now())
+  succes       Boolean  @default(false)
+  statut       String
+  transactionId String? @map("transaction_id")
+  frais        Float?
+  soldeApres   Float?   @map("solde_apres")
+  message      String   @default("")
+  codeErreur   String?  @map("code_erreur")
+  etape        String?
+
+  @@index([date])
+  @@map("retrait")
+}

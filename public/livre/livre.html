@@ -117,7 +117,9 @@
 
     (async () => {
       await initConfig();
-      const r = await fetch(API + '/livres/' + id);
+      // Page ouverte sans ?id= : inutile d'interroger l'API pour un
+      // identifiant vide, on affiche directement l'état « introuvable ».
+      const r = id ? await fetch(API + '/livres/' + id) : { ok: false };
       if (!r.ok) {
         document.getElementById('fiche').innerHTML =
           '<div style="text-align:center;padding:70px 0"><h1 style="color:var(--marine)">Livre introuvable</h1><p style="margin-top:10px"><a class="btn btn-marine" href="index.html">Retour au catalogue</a></p></div>';

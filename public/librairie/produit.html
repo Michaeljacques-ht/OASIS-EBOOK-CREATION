@@ -35,8 +35,12 @@
 
     (async () => {
       let livre;
-      try { livre = await chargerLivre(id); }
-      catch {
+      // Page ouverte sans ?id= : inutile d'interroger l'API pour un
+      // identifiant vide, on affiche directement l'état « introuvable ».
+      try {
+        if (!id) throw new Error('aucun identifiant de livre');
+        livre = await chargerLivre(id);
+      } catch {
         document.getElementById('fiche').innerHTML =
           '<div class="vide carte-blanche" style="margin-top:20px"><div class="ico">📕</div><h3>Livre introuvable</h3><p><a href="catalogue.html" style="color:var(--orange);font-weight:600">Parcourir le catalogue</a></p></div>';
         return;
